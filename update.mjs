@@ -102,16 +102,28 @@ async function gasUSavg(D) {
 const dec = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 export function rss(x, o) {
   const tag = (i, n) => dec(i.match(new RegExp(`<${n}(?: [^>]*)?>([\\s\\S]*?)</${n}>`))?.[1] || '');
-  return [...x.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map(([i]) => ({ t: tag(i, 'title'), u: tag(i, 'link'), at: new Date(tag(i, 'pubDate')), s: tag(i, 'description'), full: tag(i, 'content:encoded'), o })).filter(n => n.t && /^https:\/\//.test(n.u) && +n.at && +n.at < Date.now() + 36e5);
+  return [...x.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map(([i]) => ({ t: tag(i, 'title'), u: tag(i, 'link'), at: new Date(tag(i, 'pubDate')), s: tag(i, 'description'), o })).filter(n => n.t && /^https:\/\//.test(n.u) && +n.at && +n.at < Date.now() + 36e5);
 }
-export const discount = a => { for (const n of [...a].sort((x, y) => y.at - x.at)) if (/western canad(a|ian) select/i.test(n.t)) { const m = (n.s + ' ' + n.full).match(/settled at (?:US)?\$(\d+(?:\.\d+)?) a barrel (?:below|under)/i); if (m) return { p: +m[1], t: local(n.at), u: n.u }; } };
+// Natural Resources Canada daily table (C$ per cubic metre): date, exchange rate, WTI, Brent, sweet, synthetic, WCS Hardisty
+export function nrcan(html) {
+  const s = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/,(?=\d{3})/g, '').replace(/\s+/g, ' '), N = '(-|\\d+(?:\\.\\d+)?)', out = [];
+  for (const m of s.matchAll(new RegExp(`(\\d{4}-\\d\\d-\\d\\d|\\d{1,2}/\\d{1,2}/\\d{4}) ${N} ${N} ${N} ${N} ${N} ${N}(?= |$)`, 'g'))) {
+    const [mo, da, ye] = m[1].split('/'), t = da ? `${ye}-${mo.padStart(2, '0')}-${da.padStart(2, '0')}` : m[1], fx = +m[2], b = v => round(v * 0.158987 / fx);
+    if (fx > 1 && fx < 2 && +m[3] > 0 && +m[7] > 0) out.push({ t, wti: b(+m[3]), wcs: b(+m[7]), gap: round(b(+m[3]) - b(+m[7])) });
+  } return out;
+}
+async function canadian(D) {
+  const now = new Date(), months = [0, 1].map(i => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))); let err;
+  for (const d of months) try {
+    const u = `https://natural-resources.canada.ca/domestic-international-markets/selected-crude-oil-prices-${d.toLocaleString('en', { month: 'long', timeZone: 'UTC' }).toLowerCase()}-${d.getUTCFullYear()}-canadian-dollars-cubic-metre`, a = nrcan(await text(u, 2)); console.log(`        ${u.split('prices-')[1]}: ${a.length} days`, a.at(-1) || '');
+    const l = a.at(-1); if (!l) continue; if (l.gap > 0 && l.gap < 60 && l.t > D.oil.rabais.t.slice(0, 10)) Object.assign(D.oil.rabais, { p: l.gap, t: l.t, u }); return;
+  } catch (e) { err = e; }
+  throw err || new Error('no table found');
+}
 async function news(D) {
-  const F = [['https://energynow.ca/feed/', 'EnergyNow'], ['https://energynow.ca/?s=discount+western+canada+select&feed=rss2', 'EN'], ['https://oilprice.com/rss/main', 'OilPrice']], got = [], err = [];
-  for (const [u, o] of F) try { got.push([o, rss(await text(u, 2), o)]); } catch (e) { if (o !== 'EN') err.push(e); }
-  for (const [o, a] of got) console.log(`        ${o}: ${a.length} items`);
-  const d = discount(got.filter(x => x[0].startsWith('E')).flatMap(x => x[1])); if (d && ok(D.oil.rabais, d.p, d.t, 1)) Object.assign(D.oil.rabais, d);
-  const top = got.filter(x => x[0] !== 'EN').flatMap(([, a]) => a.sort((x, y) => y.at - x.at).slice(0, 6)).sort((x, y) => y.at - x.at);
-  if (top.length) D.news = top.map(n => ({ t: n.t.slice(0, 200), s: '', o: n.o, u: n.u, d: local(n.at).slice(0, 10) })); if (err.length) throw err[0];
+  const F = [['https://financialpost.com/category/commodities/energy/feed/', 'Financial Post'], ['https://oilprice.com/rss/main', 'OilPrice']], got = [], err = [];
+  for (const [u, o] of F) try { const a = rss(await text(u, 2), o); console.log(`        ${o}: ${a.length} items`); got.push(...a.sort((x, y) => y.at - x.at).slice(0, 6)); } catch (e) { err.push(e); }
+  if (got.length) D.news = got.sort((x, y) => y.at - x.at).map(n => ({ t: n.t.slice(0, 200), s: '', o: n.o, u: n.u, d: local(n.at).slice(0, 10) })); if (err.length) throw err[0];
 }
 export function wcs(D) { // WCS at Hardisty = WTI minus the last reported discount
   const { wti, rabais } = D.oil, p = round(wti.p - rabais.p), t = wti.t.slice(0, 10), prev = D.wcsDays.filter(x => x[0] < t).at(-1);
@@ -119,7 +131,7 @@ export function wcs(D) { // WCS at Hardisty = WTI minus the last reported discou
   D.wcsDays = [...D.wcsDays.filter(x => x[0] !== t), [t, p]].sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-260);
 }
 export async function main() {
-  const D = JSON.parse(await readFile(FILE, 'utf8')), jobs = { 'Oil and currencies': market, Stocks: stocks, 'Quebec gas': gasQC, 'US gas average': gasUSavg, 'News and WCS discount': news }; let good = 0; D.failed = [];
+  const D = JSON.parse(await readFile(FILE, 'utf8')), jobs = { 'Oil and currencies': market, Stocks: stocks, 'Quebec gas': gasQC, 'US gas average': gasUSavg, 'WCS discount': canadian, News: news }; let good = 0; D.failed = [];
   for (const [n, f] of Object.entries(jobs)) try { await f(D); good++; console.log('OK     ', n); } catch (e) { D.failed.push(n); console.log('FAILED ', n, '-', e.message); }
   wcs(D); if (good) D.at = local(); await writeFile(FILE, JSON.stringify(D)); if (!good) process.exitCode = 1;
 }
