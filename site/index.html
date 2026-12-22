@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="fr"><head><meta charset="utf-8">
 <title>Oil prices and oil companies</title>
 <meta name="description" content="Oil prices, Quebec gas prices and oil company stocks, updated automatically.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -79,7 +79,7 @@ main{padding-block:14px 16px}.hd{display:flex;justify-content:space-between;alig
 <script>
 {
 const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let S={lang:'en',cur:'USD',view:'an',oil:'main',reg:'CA',sort:'mc',preg:'QC',pg:'Régions',pun:'cad',pso:'bas'};
+let S={lang:'fr',cur:'USD',view:'an',oil:'main',reg:'CA',sort:'mc',preg:'QC',pg:'Régions',pun:'cad',pso:'bas'};
 try{const o=JSON.parse(localStorage.oilapp||'{}');for(const k in S)if(typeof o[k]==='string')S[k]=o[k]}catch{}
 const keep=()=>{try{localStorage.oilapp=JSON.stringify(S)}catch{}};
 const t=(e,f)=>S.lang==='fr'?f:e;
