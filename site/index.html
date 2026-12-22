@@ -52,6 +52,7 @@ main{padding-block:14px 16px}.hd{display:flex;justify-content:space-between;alig
 <style>
 #pk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}#pk .num{font-size:clamp(20px,5.4vw,38px)}@media(max-width:420px){#pk .s{font-size:13px}}
 .ct{margin-top:10px}.ct input{flex:1 1 80px}.ct select{padding-inline:8px}.ct select{flex:0 1 auto}.all{width:100%;margin-top:10px}
+#pl summary{list-style:none;cursor:pointer}#pl summary::-webkit-details-marker{display:none}#pl summary span:first-child::before{content:'›';display:inline-block;width:14px;font-weight:600;color:var(--hot)}#pl [open]>summary span:first-child::before{transform:rotate(90deg)}.st{background:var(--soft);border-radius:10px;padding:4px 12px;margin:2px 0 10px;break-inside:avoid}.st>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0}.st>div+div{border-top:1px solid var(--line)}.st button{width:100%;margin-block:4px 8px}
 #pl{margin-top:8px}@media(min-width:760px){#pl{columns:2;column-gap:40px}.g{break-inside:avoid}}
 </style>
 <section id="p-gas" role="tabpanel" hidden><div id="pk"></div>
@@ -138,13 +139,20 @@ function oilTab(){
  const kv=(n,s,v)=>`<div class="kv"><div>${n}<br><span class="s mut">${s}</span></div><div class="num">${v}</div></div>`,q=(k,f=2,x=1)=>{const o=oil[k];return kv(E(T(o.n)),(o.d!=null?P(o.d)+' · ':'')+L(o.u,W(o.t)),D(x?X(o.p):o.p,f))};
  $('side').innerHTML=q('rabais')+kv(t('Brent minus WTI','Écart Brent – WTI'),t('Calculated','Calculé'),D(X(oil.brent.p-oil.wti.p)))+q('gaz')+q('ess')+q('cad',4,0);chart()}
 const cap=(id,k,n,max)=>{$(id).hidden=n<=max;$(id).textContent=more[k]?t('Show less','Voir moins'):t(`Show all ${n}`,`Voir les ${n}`)};
+let sta=null,staErr=false;const open=new Set(),full=new Set();
+function stHtml(k){
+ if(!open.has(k))return'';if(staErr)return`<p style="padding:8px 0">${t('The station list is not available right now.','La liste des stations n’est pas disponible en ce moment.')}</p>`;if(!sta)return`<p style="padding:8px 0">${t('Loading…','Chargement…')}</p>`;
+ const a=sta.s.filter(x=>x[0]===k||x[1]===k),n=full.has(k)?a.length:5;
+ return (a.slice(0,n).map(([,,nom,b,ad,p])=>`<div><span><b>${E(b||nom||t('Station','Station'))}</b><br><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((b||nom)+' '+ad+' Québec')}" target="_blank" rel="noopener">${E(ad)}</a></span><b style="white-space:nowrap">${N(p,1)}¢</b></div>`).join('')||`<p style="padding:8px 0">${t('No station found.','Aucune station trouvée.')}</p>`)+`<div><span class="mut">${full.has(k)?t('Cheapest first','Moins chères d’abord'):t('Cheapest stations','Les moins chères')}, ${W(sta.t)}</span></div>`+(a.length>5?`<button data-all="${k}">${full.has(k)?t('Show less','Voir moins'):t(`Show all ${a.length} stations`,`Voir les ${a.length} stations`)}</button>`:'')}
+async function loadSt(){try{const r=await fetch('stations.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;sta=await r.json();staErr=false}catch{if(!sta)staErr=true}paintSt()}
+const paintSt=()=>{for(const d of document.querySelectorAll('#pl details'))d.querySelector('.st').innerHTML=stHtml(d.dataset.k)};
 function gas(){
  $('pk').innerHTML=['qc','can','usa','eu'].map(k=>{const o=pump[k];return `<div><span class="s">${{qc:t('Quebec','Québec'),can:'Canada',usa:t('US','É.-U.'),eu:'Europe'}[k]}</span><div class="num">${N(lit(o),k==='qc'||k==='can'?1:0)}¢</div><span class="s">${o.v==null?'':pv(dv(o))+'<br>'}${L(o.u,W(o.t))}</span></div>`}).join('');
  const f=plain($('pq').value.trim()),list=Object.values(pump).filter(o=>o.r===S.preg&&(S.preg!=='QC'||f||o.g===S.pg)),mx=Math.max(...list.map(lit));
  const a=list.filter(o=>plain(nm(o)+' '+o.n).includes(f)).sort((x,y)=>(lit(x)-lit(y))*(S.pso==='bas'?1:-1));
- $('pl').innerHTML=(more.g?a:a.slice(0,8)).map(o=>`<div class="g ${S.preg==='CA'&&o.n==='Québec'?'x':''}"><span>${E(nm(o))}${f&&S.preg==='QC'?` <span class="s mut">${o.g==='Villes'?t('city','ville'):t('region','région')}</span>`:''}</span><span><b>${pf(o)}</b> <span class="s">${pv(S.pun==='cad'?dv(o):o.v)}</span></span><i style="width:${lit(o)/mx*100}%"></i></div>`).join('')||`<p>${t('Nothing matches.','Aucun résultat.')}</p>`;
+ $('pl').innerHTML=(more.g?a:a.slice(0,8)).map(o=>{const q=S.preg==='QC',k=q?Object.keys(pump).find(k=>pump[k]===o):'';return `${q?`<details data-k="${k}"${open.has(k)?' open':''}><summary class="g">`:`<div class="g ${S.preg==='CA'&&o.n==='Québec'?'x':''}">`}<span>${E(nm(o))}${f&&S.preg==='QC'?` <span class="s mut">${o.g==='Villes'?t('city','ville'):t('region','région')}</span>`:''}</span><span><b>${pf(o)}</b> <span class="s">${pv(S.pun==='cad'?dv(o):o.v)}</span></span><i style="width:${lit(o)/mx*100}%"></i>${q?`</summary><div class="st s">${stHtml(k)}</div></details>`:'</div>'}`}).join('')||`<p>${t('Nothing matches.','Aucun résultat.')}</p>`;
  cap('pall','g',a.length,8);$('pg').hidden=S.preg!=='QC';$('pun').hidden=S.preg==='QC'||S.preg==='CA';
- $('pn').innerHTML=t('Regular, taxes included, ','Ordinaire, taxes comprises, ')+(S.pun==='cad'||S.preg==='QC'||S.preg==='CA'?t('Canadian cents a litre','¢ CA le litre'):S.preg==='US'?t('US$ a gallon','$ US le gallon'):t('per litre','le litre'))+'. '+[...new Map(list.map(o=>[o.u,o.t]))].slice(0,3).map(([u,x])=>L(u,W(x))).join(' · ')+({QC:t('. Change over 7 days.',' · Variation sur 7 jours.'),CA:t('. Separate survey from the Canada average above.',' · Autre relevé que la moyenne ci-dessus.'),US:'',EU:t('. Super 95. Change over a week.',' · Super 95. Variation sur une semaine.')})[S.preg]}
+ $('pn').innerHTML=t('Regular, taxes included, ','Ordinaire, taxes comprises, ')+(S.pun==='cad'||S.preg==='QC'||S.preg==='CA'?t('Canadian cents a litre','¢ CA le litre'):S.preg==='US'?t('US$ a gallon','$ US le gallon'):t('per litre','le litre'))+'. '+[...new Map(list.map(o=>[o.u,o.t]))].slice(0,3).map(([u,x])=>L(u,W(x))).join(' · ')+({QC:t('. Tap a place to see its stations.',' · Touche un endroit pour voir ses stations.'),CA:t('. Separate survey from the Canada average above.',' · Autre relevé que la moyenne ci-dessus.'),US:'',EU:t('. Super 95. Change over a week.',' · Super 95. Variation sur une semaine.')})[S.preg]}
 function stocks(){
  const f=plain($('q').value.trim()),v=o=>S.sort==='mc'?mcv(o):o[S.sort]??-1e9;
  const a=Object.entries(co).filter(([k,o])=>o.p!=null&&(S.reg==='ALL'||o.r===S.reg)&&plain(k+' '+o.n+' '+T(o.n)+' '+T(o.s)).includes(f)).sort((a,b)=>v(b[1])-v(a[1])),c=(n,x)=>`<div><span class="s mut">${n}</span><br>${x}</div>`;
@@ -171,6 +179,7 @@ const link=u=>/^https:\/\//.test(u||'')?u:'';
 async function refresh(quiet){
  if(busy)return;busy=true;$('go').disabled=true;words();
  try{const r=await fetch('data.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const d=await r.json(),nw=d.at!==at;({oil,co,fx,pump,year,wcsDays,at}=d);news=d.news||[];failed=d.failed||[];
+  if(nw&&sta)loadSt();
   msg=nw||quiet===true?null:['Already up to date: '+stamp('en'),'Déjà à jour : '+stamp('fr')]}
  catch{msg=['Could not load the prices. Check your connection.','Impossible de charger les prix. Vérifie ta connexion.']}
  busy=false;$('go').disabled=false;words();if(oil)draw()
@@ -183,6 +192,8 @@ $('tabs').addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.k
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h!==tab)show(h)});
 for(const k of['oil','cur','view','reg','preg'])$(k).addEventListener('click',e=>{const b=e.target.closest('button');if(b){S[k]=b.dataset.v;if(k==='preg'){more.g=0;$('pq').value=''}if(k==='reg')more.c=0;keep();draw()}});
 for(const k of['pg','pso','pun','sort'])$(k).addEventListener('change',e=>{S[k]=e.target.value;keep();draw()});
+$('pl').addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(!k)return;if(e.target.open){if(open.has(k))return;open.add(k);if(!sta)loadSt()}else open.delete(k);paintSt()},true);
+$('pl').addEventListener('click',e=>{const k=e.target.closest('[data-all]')?.dataset.all;if(k){full.has(k)?full.delete(k):full.add(k);paintSt()}});
 $('pq').addEventListener('input',gas);$('q').addEventListener('input',stocks);$('pall').addEventListener('click',()=>{more.g^=1;gas()});$('call').addEventListener('click',()=>{more.c^=1;stocks()});
 words();show(location.hash.slice(1));const ro=new ResizeObserver(chart);ro.observe(document.querySelector('main'));refresh(true);
 setInterval(()=>{if(!document.hidden)refresh(true)},6e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)});
