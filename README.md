@@ -8,6 +8,8 @@ A free page with oil prices, Quebec gas prices, oil company stocks and news. It 
 
 **Setup:** in Settings > Pages, set Source to "GitHub Actions". Then open Actions > Update prices > Run workflow.
 
+**Canadian crude (WCS):** the discount to WTI is not automatic. Edit `wcs-discount.json` with the new number and date.
+
 **If a price stops updating:** open the last run in Actions. The "Collect prices" step lists each source as OK or FAILED. A failed source keeps its last known value and date.
 
 Prices are delayed and for information only. Yahoo Finance is an unofficial source and may block or change access.

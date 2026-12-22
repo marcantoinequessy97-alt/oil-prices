@@ -104,24 +104,14 @@ export function rss(x, o) {
   const tag = (i, n) => dec(i.match(new RegExp(`<${n}(?: [^>]*)?>([\\s\\S]*?)</${n}>`))?.[1] || '');
   return [...x.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map(([i]) => ({ t: tag(i, 'title'), u: tag(i, 'link'), at: new Date(tag(i, 'pubDate')), s: tag(i, 'description'), o })).filter(n => n.t && /^https:\/\//.test(n.u) && +n.at && +n.at < Date.now() + 36e5);
 }
-// Natural Resources Canada daily table (C$ per cubic metre): date, exchange rate, WTI, Brent, sweet, synthetic, WCS Hardisty
-export function nrcan(html) {
-  const s = html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/,(?=\d{3})/g, '').replace(/\s+/g, ' '), N = '(-|\\d+(?:\\.\\d+)?)', out = [];
-  for (const m of s.matchAll(new RegExp(`(\\d{4}-\\d\\d-\\d\\d|\\d{1,2}/\\d{1,2}/\\d{4}) ${N} ${N} ${N} ${N} ${N} ${N}(?= |$)`, 'g'))) {
-    const [mo, da, ye] = m[1].split('/'), t = da ? `${ye}-${mo.padStart(2, '0')}-${da.padStart(2, '0')}` : m[1], fx = +m[2], b = v => round(v * 0.158987 / fx);
-    if (fx > 1 && fx < 2 && +m[3] > 0 && +m[7] > 0) out.push({ t, wti: b(+m[3]), wcs: b(+m[7]), gap: round(b(+m[3]) - b(+m[7])) });
-  } return out;
-}
+// No free automatic source allows access, so the WCS discount is typed in wcs-discount.json
 async function canadian(D) {
-  const now = new Date(), months = [0, 1].map(i => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))); let err;
-  for (const d of months) try {
-    const u = `https://natural-resources.canada.ca/domestic-international-markets/selected-crude-oil-prices-${d.toLocaleString('en', { month: 'long', timeZone: 'UTC' }).toLowerCase()}-${d.getUTCFullYear()}-canadian-dollars-cubic-metre`, a = nrcan(await text(u, 2)); console.log(`        ${u.split('prices-')[1]}: ${a.length} days`, a.at(-1) || '');
-    const l = a.at(-1); if (!l) continue; if (l.gap > 0 && l.gap < 60 && l.t > D.oil.rabais.t.slice(0, 10)) Object.assign(D.oil.rabais, { p: l.gap, t: l.t, u }); return;
-  } catch (e) { err = e; }
-  throw err || new Error('no table found');
+  const j = JSON.parse(await readFile(new URL('./wcs-discount.json', import.meta.url), 'utf8')), p = +j.discount_usd, t = String(j.date);
+  if (!(p > 0 && p < 80) || !/^\d{4}-\d\d-\d\d$/.test(t)) throw new Error('check wcs-discount.json');
+  if (t !== D.oil.rabais.t.slice(0, 10) || p !== D.oil.rabais.p) Object.assign(D.oil.rabais, { p, t, u: '' });
 }
 async function news(D) {
-  const F = [['https://financialpost.com/category/commodities/energy/feed/', 'Financial Post'], ['https://oilprice.com/rss/main', 'OilPrice']], got = [], err = [];
+  const F = [['https://oilprice.com/rss/main', 'OilPrice']], got = [], err = [];
   for (const [u, o] of F) try { const a = rss(await text(u, 2), o); console.log(`        ${o}: ${a.length} items`); got.push(...a.sort((x, y) => y.at - x.at).slice(0, 6)); } catch (e) { err.push(e); }
   if (got.length) D.news = got.sort((x, y) => y.at - x.at).map(n => ({ t: n.t.slice(0, 200), s: '', o: n.o, u: n.u, d: local(n.at).slice(0, 10) })); if (err.length) throw err[0];
 }
