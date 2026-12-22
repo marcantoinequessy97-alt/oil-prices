@@ -53,10 +53,12 @@ main{padding-block:14px 16px}.hd{display:flex;justify-content:space-between;alig
 #pk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}#pk .num{font-size:clamp(20px,5.4vw,38px)}@media(max-width:420px){#pk .s{font-size:13px}}
 .ct{margin-top:10px}.ct input{flex:1 1 80px}.ct select{padding-inline:8px}.ct select{flex:0 1 auto}.all{width:100%;margin-top:10px}
 #pl summary{list-style:none;cursor:pointer}#pl summary::-webkit-details-marker{display:none}#pl summary span:first-child::before{content:'›';display:inline-block;width:14px;font-weight:600;color:var(--hot)}#pl [open]>summary span:first-child::before{transform:rotate(90deg)}.st{background:var(--soft);border-radius:10px;padding:4px 12px;margin:2px 0 10px;break-inside:avoid}.st>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0}.st>div+div{border-top:1px solid var(--line)}.st button{width:100%;margin-block:4px 8px}
+#nb{margin-top:16px}#nb .ct input{flex:1 1 150px}#nsug:not(:empty){margin-top:8px}#nmsg{margin-block:8px}#nl .st{margin-top:8px}#nl .st:empty{display:none}#nl .st span span{white-space:nowrap}
 #pl{margin-top:8px}@media(min-width:760px){#pl{columns:2;column-gap:40px}.g{break-inside:avoid}}
 </style>
 <section id="p-gas" role="tabpanel" hidden><div id="pk"></div>
 <div class="seg" id="preg"><button data-v="QC" data-fr="Québec">Quebec</button><button data-v="CA">Canada</button><button data-v="US" data-fr="États-Unis">US</button><button data-v="EU">Europe</button></div>
+<div id="nb"><h2 data-fr="Près de toi">Near you</h2><div class="row ct"><input id="nq" type="search" autocomplete="off" enterkeyhint="search"><button id="ngo" data-fr="Trouver">Find</button><button id="ngeo" hidden data-fr="Ma position">My location</button></div><div id="nsug" class="row"></div><p id="nmsg" class="mut s" role="status"></p><div class="seg" id="nso" hidden><button data-v="km" data-fr="Plus proches">Closest</button><button data-v="prix" data-fr="Moins chères à 10 km">Cheapest within 10 km</button></div><div id="nl"></div><h2 class="sp" data-fr="Par région ou ville">By region or city</h2></div>
 <div class="row ct"><select id="pg" aria-label="List"></select><input id="pq" type="search"><select id="pso" aria-label="Sort"></select><select id="pun" aria-label="Unit"></select></div>
 <p id="pn" class="mut s" style="margin-top:10px"></p><div id="pl"></div><button id="pall" class="all"></button></section>
 
@@ -79,7 +81,7 @@ main{padding-block:14px 16px}.hd{display:flex;justify-content:space-between;alig
 <script>
 {
 const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let S={lang:'fr',cur:'USD',view:'an',oil:'main',reg:'CA',sort:'mc',preg:'QC',pg:'Régions',pun:'cad',pso:'bas'};
+let S={lang:'fr',cur:'USD',view:'an',oil:'main',reg:'CA',sort:'mc',preg:'QC',pg:'Régions',pun:'cad',pso:'bas',near:'',nso:'km'};
 try{const o=JSON.parse(localStorage.oilapp||'{}');for(const k in S)if(typeof o[k]==='string')S[k]=o[k]}catch{}
 const keep=()=>{try{localStorage.oilapp=JSON.stringify(S)}catch{}};
 const t=(e,f)=>S.lang==='fr'?f:e;
@@ -144,9 +146,37 @@ function stHtml(k){
  if(!open.has(k))return'';if(staErr)return`<p style="padding:8px 0">${t('The station list is not available right now.','La liste des stations n’est pas disponible en ce moment.')}</p>`;if(!sta)return`<p style="padding:8px 0">${t('Loading…','Chargement…')}</p>`;
  const a=sta.s.filter(x=>x[0]===k||x[1]===k),n=full.has(k)?a.length:5;
  return (a.slice(0,n).map(([,,nom,b,ad,p])=>`<div><span><b>${E(b||nom||t('Station','Station'))}</b><br><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((b||nom)+' '+ad+' Québec')}" target="_blank" rel="noopener">${E(ad)}</a></span><b style="white-space:nowrap">${N(p,1)}¢</b></div>`).join('')||`<p style="padding:8px 0">${t('No station found.','Aucune station trouvée.')}</p>`)+`<div><span class="mut">${full.has(k)?t('Cheapest first','Moins chères d’abord'):t('Cheapest stations','Les moins chères')}, ${W(sta.t)}</span></div>`+(a.length>5?`<button data-all="${k}">${full.has(k)?t('Show less','Voir moins'):t(`Show all ${a.length} stations`,`Voir les ${a.length} stations`)}</button>`:'')}
-async function loadSt(){try{const r=await fetch('stations.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;sta=await r.json();staErr=false}catch{if(!sta)staErr=true}paintSt()}
+async function loadSt(){try{const r=await fetch('stations.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;sta=await r.json();towns=null;staErr=false}catch{if(!sta)staErr=true}paintSt()}
+// Stations near a town, a postal code or the phone's position (straight-line distance)
+let here=null,nearMsg=null,nearN=6;
+const mid=a=>{const s=a.slice().sort((x,y)=>x-y);return s[s.length>>1]},pin=(a,n)=>a.length?{y:mid(a.map(x=>x[6])),x:mid(a.map(x=>x[7])),n}:null;
+const key=s=>plain(s).replace(/\bste\b/g,'sainte').replace(/\bst\b/g,'saint').replace(/[^a-z0-9]/g,''),town=x=>x[4].split(',').pop().trim();
+let towns=null;
+function townList(){if(towns)return towns;const m=new Map();for(const x of sta.s)if(x[6]){const n=town(x),k=key(n);if(!k)continue;const o=m.get(k)||{n,a:[]};if(o.n===o.n.toUpperCase())o.n=n;o.a.push(x);m.set(k,o)}
+ for(const o of m.values())if(o.n===o.n.toUpperCase())o.n=o.n.toLowerCase().replace(/(^|[\s-])\S/g,c=>c.toUpperCase());return towns=m}
+const match=q=>{const k=key(q);if(!k)return[];return [...townList()].filter(([n])=>n.includes(k)).sort((a,b)=>b[0].startsWith(k)-a[0].startsWith(k)||b[1].a.length-a[1].a.length).map(x=>x[1])};
+function place(q){const z=q.replace(/[\s-]/g,'').toUpperCase();
+ if(/^[A-Z]\d[A-Z](\d[A-Z]\d)?$/.test(z)){const a=sta.s.filter(x=>x[6]&&x[8]);return pin(a.filter(x=>x[8]===z),z.slice(0,3)+' '+z.slice(3))||pin(a.filter(x=>x[8].startsWith(z.slice(0,3))),z.slice(0,3))}
+ const o=townList().get(key(q))||match(q)[0];return o?pin(o.a,o.n):null}
+const km=(a,b)=>{const r=Math.PI/180,h=Math.sin((b.y-a.y)*r/2)**2+Math.cos(a.y*r)*Math.cos(b.y*r)*Math.sin((b.x-a.x)*r/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+function near(){
+ const q=S.preg==='QC';$('nb').hidden=!q;if(!q)return;
+ for(const e of $('nso').children)e.setAttribute('aria-pressed',e.dataset.v===S.nso);$('nso').hidden=!here;
+ $('nmsg').textContent=nearMsg?t(...nearMsg):here?(here.gps?t('From your position','À partir de ta position'):t('From the centre of ','À partir du centre de ')+here.n)+t(', straight-line distance. Prices from ',', distance en ligne droite. Prix du ')+W(sta.t)+'.':t('Type your town or postal code.','Écris ta ville ou ton code postal.');
+ if(!here){$('nl').innerHTML='';return}
+ let a=sta.s.filter(x=>x[6]).map(x=>[km(here,{y:x[6],x:x[7]}),x]).sort((a,b)=>a[0]-b[0]);if(S.nso==='prix')a=a.filter(x=>x[0]<=10).sort((a,b)=>a[1][5]-b[1][5]||a[0]-b[0]);
+ $('nl').innerHTML=`<div class="st s">${a.slice(0,nearN).map(([d,x])=>`<div><span><b>${E(x[3]||x[2]||t('Station','Station'))}</b> <span class="mut">${N(d,1)} km</span><br><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((x[3]||x[2])+' '+x[4]+' Québec')}" target="_blank" rel="noopener">${E(x[4])}</a></span><b style="white-space:nowrap">${N(x[5],1)}¢</b></div>`).join('')||`<p style="padding:8px 0">${t('No station within 10 km.','Aucune station à moins de 10 km.')}</p>`}${a.length>nearN?`<button data-more>${t('Show more','Voir plus')}</button>`:''}</div>`}
+async function find(q,save=true){
+ $('nsug').innerHTML='';q=q.trim();if(!q){here=null;nearMsg=null;S.near='';keep();near();return}
+ nearMsg=['Loading…','Chargement…'];near();if(!sta)await loadSt();
+ const p=sta&&sta.s.some(x=>x[6])?place(q):null;nearN=6;here=p;nearMsg=p?null:!sta||!sta.s.some(x=>x[6])?['The station list is not available right now.','La liste des stations n’est pas disponible en ce moment.']:['Nothing found for “'+q+'”. Try a nearby town.','Rien trouvé pour « '+q+' ». Essaie une ville proche.'];
+ if(p&&save){S.near=q;keep()}near()}
+function locate(){nearMsg=['Finding your position…','Recherche de ta position…'];here=null;near();
+ navigator.geolocation.getCurrentPosition(async g=>{if(!sta)await loadSt();if(!sta){nearMsg=['The station list is not available right now.','La liste des stations n’est pas disponible en ce moment.'];return near()}nearN=6;here={y:g.coords.latitude,x:g.coords.longitude,gps:1};nearMsg=null;near()},
+  ()=>{nearMsg=['Your position is not available. Type your town or postal code.','Ta position n’est pas disponible. Écris ta ville ou ton code postal.'];near()},{timeout:15000,maximumAge:3e5})}
 const paintSt=()=>{for(const d of document.querySelectorAll('#pl details'))d.querySelector('.st').innerHTML=stHtml(d.dataset.k)};
 function gas(){
+ near();
  $('pk').innerHTML=['qc','can','usa','eu'].map(k=>{const o=pump[k];return `<div><span class="s">${{qc:t('Quebec','Québec'),can:'Canada',usa:t('US','É.-U.'),eu:'Europe'}[k]}</span><div class="num">${N(lit(o),k==='qc'||k==='can'?1:0)}¢</div><span class="s">${o.v==null?'':pv(dv(o))+'<br>'}${L(o.u,W(o.t))}</span></div>`}).join('');
  const f=plain($('pq').value.trim()),list=Object.values(pump).filter(o=>o.r===S.preg&&(S.preg!=='QC'||f||o.g===S.pg)),mx=Math.max(...list.map(lit));
  const a=list.filter(o=>plain(nm(o)+' '+o.n).includes(f)).sort((x,y)=>(lit(x)-lit(y))*(S.pso==='bas'?1:-1));
@@ -165,6 +195,7 @@ function words(){ // textes fixes, listes et recherche dans la langue choisie
  $('lang').textContent=t('FR','EN');$('lang').setAttribute('aria-label',t('Passer au français','Switch to English'));$('go').textContent=busy?t('Searching…','Recherche…'):t('Refresh','Actualiser');
  opt('pg',[['Régions',t('Regions','Régions')],['Villes',t('Cities','Villes')]],S.pg);opt('pso',[['bas',t('Cheapest','Moins cher')],['haut',t('Priciest','Plus cher')]],S.pso);opt('pun',[['cad',t('CA¢ a litre','¢ CA le litre')],['loc',t('Local unit','Unité locale')]],S.pun);
  opt('sort',[['mc',t('Largest','Plus grosses')],['d',t('Today’s gain','Hausse du jour')],['w',t('7-day gain','Hausse 7 jours')],['y',t('1-year gain','Hausse 1 an')],['dv',t('Dividend','Dividende')]],S.sort);
+ $('nq').placeholder=t('Town or postal code','Ville ou code postal');$('nq').setAttribute('aria-label',$('nq').placeholder);
  for(const i of['pq','q']){$(i).placeholder=t('Search','Chercher');$(i).setAttribute('aria-label',t('Search','Chercher'))}}
 function say(e,f){msg=[e,f];$('msg').textContent=t(e,f)}
 function draw(){overview();oilTab();gas();stocks();$('news').innerHTML=news.map(n=>`<article>${art(n,1)}</article>`).join('');
@@ -194,6 +225,13 @@ for(const k of['oil','cur','view','reg','preg'])$(k).addEventListener('click',e=
 for(const k of['pg','pso','pun','sort'])$(k).addEventListener('change',e=>{S[k]=e.target.value;keep();draw()});
 $('pl').addEventListener('toggle',e=>{const k=e.target.dataset?.k;if(!k)return;if(e.target.open){if(open.has(k))return;open.add(k);if(!sta)loadSt()}else open.delete(k);paintSt()},true);
 $('pl').addEventListener('click',e=>{const k=e.target.closest('[data-all]')?.dataset.all;if(k){full.has(k)?full.delete(k):full.add(k);paintSt()}});
+$('nq').value=S.near;if(S.near)find(S.near,false);
+// Phone position only works on the page itself, not inside a frame
+$('ngeo').hidden=!navigator.geolocation||self!==top;$('ngeo').addEventListener('click',locate);
+$('ngo').addEventListener('click',()=>{$('nq').blur();find($('nq').value)});$('nq').addEventListener('keydown',e=>{if(e.key==='Enter'){$('nq').blur();find($('nq').value)}});
+$('nq').addEventListener('input',async()=>{const q=$('nq').value;if(!q.trim())return find('');if(!sta)await loadSt();if(!sta||q!==$('nq').value)return;$('nsug').innerHTML=key(q).length<2||/^[a-z]\d/i.test(q.trim())?'':match(q).slice(0,4).map(o=>`<button>${E(o.n)}</button>`).join('')});
+$('nsug').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('nq').value=b.textContent;find(b.textContent)}});
+$('nso').addEventListener('click',e=>{const b=e.target.closest('button');if(b){S.nso=b.dataset.v;nearN=6;keep();near()}});$('nl').addEventListener('click',e=>{if(e.target.closest('[data-more]')){nearN+=10;near()}});
 $('pq').addEventListener('input',gas);$('q').addEventListener('input',stocks);$('pall').addEventListener('click',()=>{more.g^=1;gas()});$('call').addEventListener('click',()=>{more.c^=1;stocks()});
 words();show(location.hash.slice(1));const ro=new ResizeObserver(chart);ro.observe(document.querySelector('main'));refresh(true);
 setInterval(()=>{if(!document.hidden)refresh(true)},6e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)});

@@ -82,7 +82,7 @@ export function stations(j) {
     const e = (q.Prices || []).find(z => z.GasType === 'Régulier'); if (!e || e.IsAvailable === false) continue;
     const v = parseFloat(String(e.Price).replace(/[¢\s]/g, '').replace(',', '.')); if (!(v > 60 && v < 400)) continue;
     const town = String(q.Address || '').split(',').at(-1), brand = /^(aucune?|ind[ée]pendant)$/i.test(String(q.brand || '').trim()) ? '' : String(q.brand || '').trim();
-    list.push({ r: plain(q.Region), c: plain(town), n: String(q.Name || '').trim(), b: brand, a: String(q.Address || '').trim(), p: v });
+    list.push({ r: plain(q.Region), c: plain(town), n: String(q.Name || '').trim(), b: brand, a: String(q.Address || '').trim(), p: v, y: round(y, 5), x: round(x, 5), z: String(q.PostalCode || '').replace(/\s/g, '').toUpperCase() });
     all.push(v); add(reg, plain(q.Region), v); add(city, plain(String(q.Address || '').split(',').at(-1)), v);
   }
   return { reg, city, all, list };
@@ -101,9 +101,9 @@ async function readQC(D) {
   for (const [k, o] of Object.entries(D.pump)) if (o.r === 'QC') { const n = plain(o.n.replace(/ \(.*/, '')), a = (o.g === 'Villes' ? city : reg)[o.g === 'Villes' ? n : alias[n] || n]; if (a?.length) now[k] = avg(a); }
   const old = Object.keys(D.gasDays).filter(x => { const a = (Date.parse(t) - Date.parse(x)) / 864e5; return a >= 6 && a <= 9; }).sort().at(-1);
   for (const [k, p] of Object.entries(now)) { const b7 = D.gasDays[old]?.[k]; Object.assign(D.pump[k], { p, v: b7 ? round(p - b7, 1) : null, h: 'en 7 jours', t, u }); }
-  // One small file for the page: every station, linked to its region and city rows
+  // One small file for the page: every station, linked to its region and city rows, with its position and postal code
   const keyOf = g => Object.fromEntries(Object.entries(D.pump).filter(([, o]) => o.r === 'QC' && o.g === g).map(([k, o]) => { const n = plain(o.n.replace(/ \(.*/, '')); return [alias[n] || n, k]; })), R = keyOf('Régions'), C = keyOf('Villes');
-  await writeFile(STATIONS, JSON.stringify({ t: local(g ? new Date(g) : new Date()), s: list.map(x => [R[x.r] || '', C[x.c] || '', x.n, x.b, x.a, x.p]).sort((a, b) => a[5] - b[5]) }));
+  await writeFile(STATIONS, JSON.stringify({ t: local(g ? new Date(g) : new Date()), s: list.map(x => [R[x.r] || '', C[x.c] || '', x.n, x.b, x.a, x.p, x.y, x.x, x.z]).sort((a, b) => a[5] - b[5]) }));
   console.log(`        ${list.length} stations, ${list.filter(x => !R[x.r]).length} without a region; Mauricie:`, JSON.stringify(list.filter(x => x.r === 'mauricie').sort((a, b) => a.p - b.p).slice(0, 5).map(x => [x.b || x.n, x.a, x.p])));
   D.gasDays[t] = now; for (const x of Object.keys(D.gasDays).sort().slice(0, -12)) delete D.gasDays[x];
 }
