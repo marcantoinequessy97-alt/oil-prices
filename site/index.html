@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Oil prices and oil companies</title>
+<meta name="description" content="Oil prices, Quebec gas prices and oil company stocks, updated automatically.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e9f1f9);--mut:light-dark(#4d6078,#a3b6cb);--line:light-dark(#d9e2ec,#22364e);--sky:light-dark(#4fb3e8,#12507a);--hot:light-dark(#c94f00,#ff9a52);--up:light-dark(#087443,#4fd695);--dn:light-dark(#c0261c,#ff8d84);--soft:light-dark(#eef6fc,#12233a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif}
+h1,h2,.num{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}h2{font-size:22px}
+p{margin:0}a{color:inherit}.mut{color:var(--mut)}.s{font-size:13.5px}.up{color:var(--up)}.dn{color:var(--dn)}
+button,select,input{font:inherit;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 13px}select,input{font-size:16px}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.w{max-width:1100px;margin-inline:auto;padding-inline:16px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:flex;gap:6px;overflow-x:auto;padding:3px;margin:-3px}.seg button{flex:none}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{background:var(--sky);padding-block:14px 12px}.top h1{font-size:26px;flex:1}.top button{border:0;font-weight:600}
+#go{background:var(--ink);color:var(--bg);padding:0 18px}#go:disabled{opacity:.65;cursor:wait}#msg{margin-top:6px;min-height:20px}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}nav .w{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding-inline:4px}
+nav button{border:0;border-radius:0;background:none;padding:0;min-height:50px;font-weight:500;color:var(--mut);font-size:clamp(13px,3.7vw,17px);border-bottom:3px solid transparent}nav [aria-selected=true]{color:var(--ink);border-color:var(--hot);font-weight:600}
+main{padding-block:14px 16px}.hd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}.hd button{border:0;background:none;text-decoration:underline;text-underline-offset:3px;padding:0 4px}
+</style></head><body>
+<header class="top"><div class="w"><div class="row"><h1 data-fr="Pétrole">Oil prices</h1><button id="lang"></button><button id="go"></button></div><p id="msg" class="s" role="status"></p></div></header>
+<nav><div class="w" role="tablist" id="tabs">
+<button role="tab" data-v="overview" data-fr="Aperçu">Overview</button><button role="tab" data-v="oil" data-fr="Pétrole">Oil</button><button role="tab" data-v="gas" data-fr="Essence">Gas</button><button role="tab" data-v="stocks" data-fr="Actions">Stocks</button><button role="tab" data-v="news" data-fr="Nouvelles">News</button></div></nav>
+<main class="w">
+<style>
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}@media(max-width:700px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tiles>*{background:var(--soft);border:0;border-radius:12px;padding:12px 14px;text-align:start;display:block;width:100%}.tiles .num{font-size:32px;margin:2px 0}
+.half{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}@media(max-width:700px){.half{grid-template-columns:minmax(0,1fr)}}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.li>:nth-child(n+2){text-align:right;white-space:nowrap}.li b{font-weight:600}
+</style>
+<section id="p-overview" role="tabpanel"><div class="tiles" id="oT"></div>
+<div class="half"><div><div class="hd"><h2 data-fr="Actions canadiennes">Canadian stocks</h2><button data-go="stocks" data-fr="Tout voir">See all</button></div><div id="oS"></div></div>
+<div><div class="hd"><h2 data-fr="À la une">Top news</h2><button data-go="news" data-fr="Tout voir">See all</button></div><div id="oN"></div></div></div></section>
+
+<style>
+#ch{display:block;width:100%;height:270px;margin-top:8px}#ch text{font:13px Inter,sans-serif;fill:var(--mut)}#ch .l{font-weight:600;font-size:14px}
+.g{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:7px 0}.g i{grid-column:1/-1;height:7px;background:var(--sky);border-radius:5px}.g.x i{background:var(--hot)}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:14px;border-top:1px solid var(--line);padding:10px 0}.kv .num{font-size:22px;white-space:nowrap}
+.sp{margin-top:14px}.sub{margin:6px 0 4px}
+</style>
+<section id="p-oil" role="tabpanel" hidden>
+<div class="row" style="justify-content:space-between"><div class="seg" id="oil"><button data-v="main" data-fr="Marché">Market</button><button data-v="more" data-fr="Autres">More</button></div>
+<div class="seg" id="cur"><button data-v="USD">US$</button><button data-v="CAD">CA$</button></div></div>
+<div id="s-main" class="sp"><div class="tiles" id="mT" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+<h2 class="sp" id="cht"></h2><p id="chn" class="mut s sub"></p><div class="seg" id="view"><button data-v="an">Brent / WTI</button><button data-v="wcs">WCS</button></div><svg id="ch" role="img" aria-label="Price chart"></svg></div>
+<div id="s-more" class="sp"><div id="side"></div></div></section>
+
+<style>
+#pk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}#pk .num{font-size:clamp(20px,5.4vw,38px)}@media(max-width:420px){#pk .s{font-size:13px}}
+.ct{margin-top:10px}.ct input{flex:1 1 80px}.ct select{padding-inline:8px}.ct select{flex:0 1 auto}.all{width:100%;margin-top:10px}
+#pl{margin-top:8px}@media(min-width:760px){#pl{columns:2;column-gap:40px}.g{break-inside:avoid}}
+</style>
+<section id="p-gas" role="tabpanel" hidden><div id="pk"></div>
+<div class="seg" id="preg"><button data-v="QC" data-fr="Québec">Quebec</button><button data-v="CA">Canada</button><button data-v="US" data-fr="États-Unis">US</button><button data-v="EU">Europe</button></div>
+<div class="row ct"><select id="pg" aria-label="List"></select><input id="pq" type="search"><select id="pso" aria-label="Sort"></select><select id="pun" aria-label="Unit"></select></div>
+<p id="pn" class="mut s" style="margin-top:10px"></p><div id="pl"></div><button id="pall" class="all"></button></section>
+
+<style>
+#cos{margin-top:8px}#cos details{border-top:1px solid var(--line)}#cos summary{list-style:none;cursor:pointer;border:0;min-height:54px}#cos summary::-webkit-details-marker{display:none}
+.mo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;background:var(--soft);border-radius:10px;padding:10px 12px;margin-bottom:10px}.mo>p{grid-column:1/-1}
+</style>
+<section id="p-stocks" role="tabpanel" hidden><div class="seg" id="reg"><button data-v="CA">Canada</button><button data-v="US" data-fr="États-Unis">US</button><button data-v="INT" data-fr="International">World</button><button data-v="ALL" data-fr="Toutes">All</button></div>
+<div class="row ct"><input id="q" type="search"><select id="sort" aria-label="Sort"></select></div><p class="mut s" style="margin-top:10px" data-fr="Touche une compagnie pour voir plus de détails.">Tap a company for more details.</p><div id="cos"></div><button id="call" class="all"></button></section>
+
+<style>#news article{border-top:1px solid var(--line);padding:12px 0}#news article:first-child{border:0}#news a,#oN a{font-weight:600;text-underline-offset:3px}#oN>div{border-top:1px solid var(--line);padding:10px 0}</style>
+<section id="p-news" role="tabpanel" hidden><div id="news"></div></section>
+
+<style>footer{border-top:1px solid var(--line);padding-block:8px 24px}footer summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline;text-underline-offset:3px}footer p{margin-bottom:10px;max-width:75ch}</style>
+</main>
+<footer class="w s mut"><details><summary data-fr="Options et sources">Options and sources</summary>
+<p data-fr="Les prix se mettent à jour tout seuls, surtout pendant les heures de marché. Ils ont du retard : vérifie auprès de ton courtier avant une transaction.">Prices update on their own, mostly during market hours. They are delayed, so check with your broker before trading.</p>
+<p data-fr="Sources : Yahoo Finance (pétrole, actions, devises), Régie de l’énergie (essence au Québec), AAA et FRED (États-Unis), BOE Report et OilPrice (nouvelles, rabais du WCS). La valeur des compagnies est approximative.">Sources: Yahoo Finance (oil, stocks, currencies), Régie de l’énergie (Quebec gas), AAA and FRED (US gas), BOE Report and OilPrice (news, WCS discount). Company values are approximate.</p>
+<p data-fr="Pas encore automatiques : l’essence dans les autres provinces et en Europe. Leur date est affichée.">Not automatic yet: gas in the other provinces and in Europe. Their date is shown.</p><p id="bad"></p></details></footer>
+<script>
+{
+const $=i=>document.getElementById(i),E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let S={lang:'en',cur:'USD',view:'an',oil:'main',reg:'CA',sort:'mc',preg:'QC',pg:'Régions',pun:'cad',pso:'bas'};
+try{const o=JSON.parse(localStorage.oilapp||'{}');for(const k in S)if(typeof o[k]==='string')S[k]=o[k]}catch{}
+const keep=()=>{try{localStorage.oilapp=JSON.stringify(S)}catch{}};
+const t=(e,f)=>S.lang==='fr'?f:e;
+let oil,co,fx,pump,news=[],year,wcsDays,failed=[];
+const EN={};`WCS, brut lourd canadien=WCS, Canadian heavy|Rabais du WCS à Hardisty=WCS discount at Hardisty|Condensat canadien=Canadian condensate|Synthétique premium=Premium synthetic|Léger non corrosif (Sweet)=Sweet crude|Gaz naturel (Henry Hub)=Natural gas (Henry Hub)|Essence (contrat à terme, gallon)=Gasoline futures (gallon)|Dollar canadien, en $ US=Canadian dollar, in US$
+Suncor Énergie=Suncor Energy|TC Énergie=TC Energy|Pétrolière Impériale=Imperial Oil|Cenovus Énergie=Cenovus Energy|Pipelines, le plus gros réseau au pays=Pipelines, the country’s largest network|Sables bitumineux, pétrole et gaz=Oil sands, oil and gas|Sables bitumineux, raffinage, Petro-Canada=Oil sands, refining, Petro-Canada|Gazoducs nord-américains=North American gas pipelines|Sables bitumineux, raffinage, Esso=Oil sands, refining, Esso|Sables bitumineux et raffinage=Oil sands and refining|Pipelines et traitement du gaz=Pipelines and gas processing|Gaz naturel et liquides=Natural gas and liquids|Pétrole léger de l’Ouest=Western light oil|Traitement et transport de liquides=Liquids processing and transport|Oléoduc Keystone=Keystone oil pipeline|Pétrole lourd Clearwater=Clearwater heavy oil|Redevances pétrolières=Oil royalties|Pétrole lourd et thermique=Heavy and thermal oil|Gaz naturel de l’Alberta=Alberta natural gas|Pétrole lourd et léger=Heavy and light oil|Intégrée, du puits à la pompe=Integrated, from well to pump|Intégrée=Integrated|Exploration et production=Exploration and production|Raffinage=Refining|Raffinage et transport=Refining and transport|Pétrole de schiste=Shale oil|Services pétroliers=Oilfield services|Bassin permien=Permian Basin
+Royaume-Uni, cotée à New York=UK, listed in New York|France, cotée à Paris=France, listed in Paris|Royaume-Uni, cotée à Londres en pence=UK, listed in London in pence|Norvège, cotée à New York=Norway, listed in New York|Brésil, cotée à New York=Brazil, listed in New York|Arabie saoudite, cotée à Riyad=Saudi Arabia, listed in Riyadh
+en 7 jours=in 7 days|depuis hier=since yesterday|États-Unis=United States|Union européenne=European Union|Québec=Quebec|Québec (ville)=Quebec City|Montréal=Montreal|Montréal (région)=Montreal|Gaspésie et Îles=Gaspé and Islands|Île-du-Prince-Édouard=Prince Edward Island|Nouveau-Brunswick=New Brunswick|Colombie-Britannique=British Columbia|Nouvelle-Écosse=Nova Scotia|Terre-Neuve-et-Labrador=Newfoundland and Labrador|Territoires du Nord-Ouest=Northwest Territories
+Californie=California|District de Columbia=District of Columbia|Floride=Florida|Géorgie=Georgia|Hawaï=Hawaii|Louisiane=Louisiana|Nouveau-Mexique=New Mexico|Caroline du Nord=North Carolina|Dakota du Nord=North Dakota|Pennsylvanie=Pennsylvania|Caroline du Sud=South Carolina|Dakota du Sud=South Dakota|Virginie=Virginia|Virginie-Occidentale=West Virginia
+Pologne=Poland|Malte=Malta|Bulgarie=Bulgaria|Slovénie=Slovenia|Espagne=Spain|Chypre=Cyprus|Tchéquie=Czechia|Slovaquie=Slovakia|Hongrie=Hungary|Croatie=Croatia|Suède=Sweden|Autriche=Austria|Estonie=Estonia|Lettonie=Latvia|Lituanie=Lithuania|Roumanie=Romania|Belgique=Belgium|Irlande=Ireland|Italie=Italy|Grèce=Greece|Finlande=Finland|Allemagne=Germany|Danemark=Denmark|Pays-Bas=Netherlands|Royaume-Uni=United Kingdom`.split(/[|\n]/).forEach(x=>{const [a,b]=x.split('=');EN[a]=b});
+const T=s=>S.lang==='fr'?s:EN[s]??s,nm=o=>T(o.n).replace(/ \((région|ville)\)$/,'');
+let busy=false,at='',tab='overview',msg=null,more={g:0,c:0};
+const LC=()=>t('en-CA','fr-CA'),N=(v,n=2)=>v==null?'—':v.toLocaleString(LC(),{minimumFractionDigits:n,maximumFractionDigits:n});
+const D=(v,n=2)=>t('$'+N(v,n),N(v,n)+' $'),pc=v=>N(Math.abs(v),Math.abs(v)<10?2:1)+t('%',' %');
+const P=v=>v==null?'<span class="mut">—</span>':`<span class="${v<0?'dn':'up'}">${v<0?'▼ −':'▲ +'}${pc(v)}</span>`;
+const W=x=>{if(!x)return'';const [a,b]=x.split('T'),d=new Date(a+'T12:00');return d.toLocaleDateString(LC(),{day:'numeric',month:'short'})+(b?', '+t(b.slice(0,5),b.slice(0,5).replace(':',' h ')):'')};
+const L=(u,x)=>/^https:\/\//.test(u||'')?`<a href="${E(u)}" target="_blank" rel="noopener">${E(x)}</a>`:E(x);
+const now=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`};
+const X=v=>v==null?null:S.cur==='CAD'?v/oil.cad.p:v,U=()=>S.cur==='CAD'?t('CA$','$ CA'):t('US$','$ US');
+const cp=o=>({CAD:()=>D(o.p),USD:()=>D(o.p),EUR:()=>t('€'+N(o.p),N(o.p)+' €'),GBX:()=>N(o.p,1)+'p',SAR:()=>N(o.p)+' SAR'}[o.c]||(()=>N(o.p)))();
+const cn=c=>({CAD:t('CA$','$ CA'),USD:t('US$','$ US'),EUR:'EUR',GBX:t('pence','pence'),SAR:'SAR'})[c]||c;
+
+function chart(){
+ if(!oil||tab!=='oil'||S.oil!=='main')return;let lab,ser,h,n;const wk=a=>a.filter((x,i)=>i===a.length-1||a.length<70||(a.length-1-i)%5===0),mon=x=>new Date(x+'T12:00').toLocaleDateString(LC(),S.view==='an'?{month:'short',year:'2-digit'}:{day:'numeric',month:'short'});
+ if(S.view==='an'){const b=wk(year.brent),w=new Map(year.wti);let last=null;const near=d=>{for(const [k,v] of year.wti)if(k<=d)last=v;return last};lab=b.map(x=>mon(x[0]));ser=[['Brent',b.map(x=>x[1]),'var(--hot)'],['WTI',b.map(x=>w.get(x[0])??near(x[0])),'var(--ink)']];h=t('Brent and WTI over the past year','Brent et WTI depuis un an');n=t('Weekly points.','Un point par semaine.')}
+ else{const a=wk(wcsDays);lab=a.map(x=>mon(x[0]));ser=[['WCS',a.map(x=>x[1]),'var(--hot)']];h=t('Canadian crude (WCS)','Brut canadien (WCS)');n=t('Estimated at Hardisty: WTI minus the reported discount.','Estimé à Hardisty : WTI moins le rabais publié.')}
+ $('cht').textContent=h;$('chn').textContent=n+' '+U()+t(' a barrel.',' le baril.');
+ const el=$('ch'),w=el.clientWidth||600,H=270,l=36,r=S.view==='wcs'?20:56,tp=18,b=28;
+ if(lab.length<2){el.innerHTML='';el.style.height='0';return}el.style.height=H+'px';
+ ser=ser.map(([a,v,c])=>[a,v.map(X),c]);const all=ser.flatMap(x=>x[1]).filter(v=>v!=null);
+ let lo=Math.min(...all),hi=Math.max(...all);const g=(hi-lo)||4,st=[1,2,5,10,20,50].find(k=>g/k<=5)||50;lo=Math.floor((lo-g*.05)/st)*st;hi=Math.ceil((hi+g*.05)/st)*st;
+ const x=i=>l+i*(w-l-r)/(lab.length-1),y=v=>tp+(hi-v)*(H-tp-b)/(hi-lo);let o='';
+ for(let v=lo;v<=hi;v+=st)o+=`<line x1="${l}" x2="${w-r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${l-7}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+ const k=Math.ceil(lab.length/Math.max(2,Math.floor((w-l-r)/60)));
+ lab.forEach((q,i)=>{const last=i===lab.length-1;if(last||(i%k===0&&lab.length-1-i>=k))o+=`<text x="${x(i)}" y="${H-7}" text-anchor="${last&&r<30?'end':'middle'}">${E(q)}</text>`});
+ const ends=[];ser.forEach(([a,v,c])=>{const pts=v.map((q,i)=>q==null?null:[x(i),y(q),q]).filter(Boolean);if(!pts.length)return;
+  o+=`<polyline points="${pts.map(q=>q[0]+','+q[1]).join(' ')}" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/>`;
+  pts.forEach((q,i)=>o+=`<circle cx="${q[0]}" cy="${q[1]}" r="${i===pts.length-1?5:3}" fill="${c}"><title>${E(a)} ${D(q[2])}</title></circle>`);
+  const e=pts[pts.length-1];ends.push([a,e[1],c,e[0]]);if(ser.length===1)[0,pts.length-1].forEach(i=>o+=`<text class="l" x="${pts[i][0]}" y="${pts[i][1]-12}" text-anchor="${i?'end':'start'}" style="fill:var(--ink)">${D(pts[i][2])}</text>`)});
+ if(ser.length>1){ends.sort((a,b)=>a[1]-b[1]);ends.forEach((e,i)=>{if(i&&e[1]-ends[i-1][1]<17)e[1]=ends[i-1][1]+17;o+=`<text class="l" x="${e[3]+9}" y="${e[1]+5}" style="fill:${e[2]}">${E(e[0])}</text>`})}
+ el.innerHTML=o}
+
+const k$=o=>({QC:1,CA:1,US:100/3.785412/oil.cad.p,EU:100*fx.eur,UK:fx.gbp})[o.f],lit=o=>o.p*k$(o),dv=o=>o.v==null?null:o.v*({US:.01,EU:.01}[o.f]||1)*k$(o);
+const pv=v=>v==null?'':Math.abs(v)<.05?`<span class="mut">${t('flat','stable')}</span>`:`<span class="${v<0?'up':'dn'}">${v<0?'▼ −':'▲ +'}${N(Math.abs(v),1)}¢</span>`;
+const pf=o=>S.pun==='cad'||o.f==='QC'||o.f==='CA'?N(lit(o),1)+'¢':o.f==='US'?D(o.p):o.f==='UK'?N(o.p,1)+'p':t('€'+N(o.p,3),N(o.p,3)+' €');
+const mcv=o=>o.mc==null?-1:o.mc*(o.c==='CAD'?oil.cad.p:1),plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const art=(n,full)=>{const z=x=>typeof x==='string'?x:x?.[S.lang]||x?.en||'';return `${L(n.u,z(n.t))}${full&&n.s?`<p>${E(z(n.s))}</p>`:'<br>'}<span class="s mut">${E(n.o)}, ${W(n.d)}</span>`};
+
+function overview(){
+ const tl=(k,go,n,v,d)=>`<button data-go="${go}"><span>${E(n)}</span><div class="num">${v}</div><span class="s">${d}</span></button>`;
+ $('oT').innerHTML=['brent','wti','wcs'].map(k=>tl(k,'oil',{brent:'Brent',wti:'WTI',wcs:t('WCS (Canada)','WCS (Canada)')}[k],D(X(oil[k].p)),`${P(oil[k].d)} <span class="mut">${W(oil[k].t.slice(0,10))}</span>`)).join('')+tl('qc','gas',t('Gas in Quebec','Essence au Québec'),N(pump.qc.p,1)+'¢',`${pv(pump.qc.v)} <span class="mut">${W(pump.qc.t)}</span>`);
+ $('oS').innerHTML=Object.entries(co).filter(([,o])=>o.r==='CA'&&o.p!=null).sort((a,b)=>mcv(b[1])-mcv(a[1])).slice(0,4).map(([k,o])=>`<div class="li"><span>${E(T(o.n))}</span><b>${cp(o)}</b><span class="s">${P(o.d)}</span></div>`).join('');
+ $('oN').innerHTML=news.slice(0,2).map(n=>`<div>${art(n)}</div>`).join('')}
+function oilTab(){
+ for(const k of['main','more'])$('s-'+k).hidden=S.oil!==k;
+ $('mT').innerHTML=['brent','wti','wcs'].map(k=>{const o=oil[k];return `<div style="padding:10px"><span>${{brent:'Brent',wti:'WTI',wcs:'WCS'}[k]}</span><div class="num" style="font-size:clamp(20px,5.6vw,34px)">${D(X(o.p))}</div><div class="s">${P(o.d)}<br>${o.y!=null?'<span style="white-space:nowrap">'+P(o.y)+' '+t('1y','1 an')+'</span>'+'<br>':''}${L(o.u,W(o.t))}</div></div>`}).join('');
+ const kv=(n,s,v)=>`<div class="kv"><div>${n}<br><span class="s mut">${s}</span></div><div class="num">${v}</div></div>`,q=(k,f=2,x=1)=>{const o=oil[k];return kv(E(T(o.n)),(o.d!=null?P(o.d)+' · ':'')+L(o.u,W(o.t)),D(x?X(o.p):o.p,f))};
+ $('side').innerHTML=q('rabais')+kv(t('Brent minus WTI','Écart Brent – WTI'),t('Calculated','Calculé'),D(X(oil.brent.p-oil.wti.p)))+q('gaz')+q('ess')+q('cad',4,0);chart()}
+const cap=(id,k,n,max)=>{$(id).hidden=n<=max;$(id).textContent=more[k]?t('Show less','Voir moins'):t(`Show all ${n}`,`Voir les ${n}`)};
+function gas(){
+ $('pk').innerHTML=['qc','can','usa','eu'].map(k=>{const o=pump[k];return `<div><span class="s">${{qc:t('Quebec','Québec'),can:'Canada',usa:t('US','É.-U.'),eu:'Europe'}[k]}</span><div class="num">${N(lit(o),k==='qc'||k==='can'?1:0)}¢</div><span class="s">${o.v==null?'':pv(dv(o))+'<br>'}${L(o.u,W(o.t))}</span></div>`}).join('');
+ const f=plain($('pq').value.trim()),list=Object.values(pump).filter(o=>o.r===S.preg&&(S.preg!=='QC'||f||o.g===S.pg)),mx=Math.max(...list.map(lit));
+ const a=list.filter(o=>plain(nm(o)+' '+o.n).includes(f)).sort((x,y)=>(lit(x)-lit(y))*(S.pso==='bas'?1:-1));
+ $('pl').innerHTML=(more.g?a:a.slice(0,8)).map(o=>`<div class="g ${S.preg==='CA'&&o.n==='Québec'?'x':''}"><span>${E(nm(o))}${f&&S.preg==='QC'?` <span class="s mut">${o.g==='Villes'?t('city','ville'):t('region','région')}</span>`:''}</span><span><b>${pf(o)}</b> <span class="s">${pv(S.pun==='cad'?dv(o):o.v)}</span></span><i style="width:${lit(o)/mx*100}%"></i></div>`).join('')||`<p>${t('Nothing matches.','Aucun résultat.')}</p>`;
+ cap('pall','g',a.length,8);$('pg').hidden=S.preg!=='QC';$('pun').hidden=S.preg==='QC'||S.preg==='CA';
+ $('pn').innerHTML=t('Regular, taxes included, ','Ordinaire, taxes comprises, ')+(S.pun==='cad'||S.preg==='QC'||S.preg==='CA'?t('Canadian cents a litre','¢ CA le litre'):S.preg==='US'?t('US$ a gallon','$ US le gallon'):t('per litre','le litre'))+'. '+[...new Map(list.map(o=>[o.u,o.t]))].slice(0,3).map(([u,x])=>L(u,W(x))).join(' · ')+({QC:t('. Change over 7 days.',' · Variation sur 7 jours.'),CA:t('. Separate survey from the Canada average above.',' · Autre relevé que la moyenne ci-dessus.'),US:'',EU:t('. Super 95. Change over a week.',' · Super 95. Variation sur une semaine.')})[S.preg]}
+function stocks(){
+ const f=plain($('q').value.trim()),v=o=>S.sort==='mc'?mcv(o):o[S.sort]??-1e9;
+ const a=Object.entries(co).filter(([k,o])=>o.p!=null&&(S.reg==='ALL'||o.r===S.reg)&&plain(k+' '+o.n+' '+T(o.n)+' '+T(o.s)).includes(f)).sort((a,b)=>v(b[1])-v(a[1])),c=(n,x)=>`<div><span class="s mut">${n}</span><br>${x}</div>`;
+ const alt=S.sort==='w'||S.sort==='y',lab={w:t('7 days','7 jours'),y:t('1 year','1 an')}[S.sort];
+ $('cos').innerHTML=(more.c?a:a.slice(0,8)).map(([k,o])=>`<details><summary class="li"><span><b>${E(T(o.n))}</b> <span class="mut s">${E(k)}</span></span><b>${cp(o)}</b><span class="s">${S.sort==='dv'?(o.dv==null?'—':pc(o.dv)):P(alt?o[S.sort]:o.d)}${alt?`<br><span class="mut">${lab}</span>`:''}</span></summary><div class="mo s"><p>${E(T(o.s))}. ${cn(o.c)} · ${L(o.u,W(o.t))}</p>${c(t('7 days','7 jours'),P(o.w))}${c(t('1 year','1 an'),P(o.y))}${c(t('Value','Valeur'),o.mc==null?'—':t('$'+N(o.mc,1)+'B',N(o.mc,1)+' G$'))}${c(t('Dividend','Dividende'),o.dv==null?'—':N(o.dv,1)+t('%',' %'))}</div></details>`).join('')||`<p>${t('No company matches.','Aucune compagnie ne correspond.')}</p>`;
+ cap('call','c',a.length,8)}
+const opt=(id,a,v)=>{$(id).innerHTML=a.map(([k,n])=>`<option value="${k}">${n}</option>`).join('');$(id).value=v};
+function words(){ // textes fixes, listes et recherche dans la langue choisie
+ document.documentElement.lang=S.lang;document.querySelectorAll('[data-fr]').forEach(e=>{e.dataset.en??=e.textContent;e.textContent=e.dataset[S.lang]});
+ $('lang').textContent=t('FR','EN');$('lang').setAttribute('aria-label',t('Passer au français','Switch to English'));$('go').textContent=busy?t('Searching…','Recherche…'):t('Refresh','Actualiser');
+ opt('pg',[['Régions',t('Regions','Régions')],['Villes',t('Cities','Villes')]],S.pg);opt('pso',[['bas',t('Cheapest','Moins cher')],['haut',t('Priciest','Plus cher')]],S.pso);opt('pun',[['cad',t('CA¢ a litre','¢ CA le litre')],['loc',t('Local unit','Unité locale')]],S.pun);
+ opt('sort',[['mc',t('Largest','Plus grosses')],['d',t('Today’s gain','Hausse du jour')],['w',t('7-day gain','Hausse 7 jours')],['y',t('1-year gain','Hausse 1 an')],['dv',t('Dividend','Dividende')]],S.sort);
+ for(const i of['pq','q']){$(i).placeholder=t('Search','Chercher');$(i).setAttribute('aria-label',t('Search','Chercher'))}}
+function say(e,f){msg=[e,f];$('msg').textContent=t(e,f)}
+function draw(){overview();oilTab();gas();stocks();$('news').innerHTML=news.map(n=>`<article>${art(n,1)}</article>`).join('');
+ for(const k of['oil','cur','view','reg','preg'])for(const e of $(k).children)e.setAttribute('aria-pressed',e.dataset.v===S[k]);
+ $('bad').textContent=failed.length?t('Not updated last time: ','Pas mis à jour la dernière fois : ')+failed.join(', '):'';
+ $('msg').textContent=msg?t(...msg):t('Prices as of ','Prix relevés le ')+W(at)}
+const TABS=['overview','oil','gas','stocks','news'];
+function show(x,push){tab=TABS.includes(x)?x:'overview';for(const k of TABS)$('p-'+k).hidden=k!==tab;for(const b of $('tabs').children){const on=b.dataset.v===tab;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1}
+ if(push){try{location.hash=tab}catch{}const y=document.querySelector('nav').offsetTop;if(scrollY>document.querySelector('header').offsetHeight)scrollTo(0,document.querySelector('header').offsetHeight)}chart()}
+
+const link=u=>/^https:\/\//.test(u||'')?u:'';
+async function refresh(quiet){
+ if(busy)return;busy=true;$('go').disabled=true;words();
+ try{const r=await fetch('data.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;const d=await r.json(),nw=d.at!==at;({oil,co,fx,pump,year,wcsDays,at}=d);news=d.news||[];failed=d.failed||[];
+  msg=nw||quiet===true?null:['Already up to date: '+stamp('en'),'Déjà à jour : '+stamp('fr')]}
+ catch{msg=['Could not load the prices. Check your connection.','Impossible de charger les prix. Vérifie ta connexion.']}
+ busy=false;$('go').disabled=false;words();if(oil)draw()
+ else $('msg').textContent=t(...msg)}
+const stamp=l=>{const k=S.lang;S.lang=l;const x=W(at);S.lang=k;return x};
+$('go').addEventListener('click',refresh);$('lang').addEventListener('click',()=>{S.lang=t('fr','en');keep();words();if(oil)draw()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)show(b.dataset.go,1)});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.v,1)});
+$('tabs').addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){show(TABS[(TABS.indexOf(tab)+d+5)%5],1);$('tabs').querySelector('[aria-selected=true]').focus()}});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h!==tab)show(h)});
+for(const k of['oil','cur','view','reg','preg'])$(k).addEventListener('click',e=>{const b=e.target.closest('button');if(b){S[k]=b.dataset.v;if(k==='preg'){more.g=0;$('pq').value=''}if(k==='reg')more.c=0;keep();draw()}});
+for(const k of['pg','pso','pun','sort'])$(k).addEventListener('change',e=>{S[k]=e.target.value;keep();draw()});
+$('pq').addEventListener('input',gas);$('q').addEventListener('input',stocks);$('pall').addEventListener('click',()=>{more.g^=1;gas()});$('call').addEventListener('click',()=>{more.c^=1;stocks()});
+words();show(location.hash.slice(1));const ro=new ResizeObserver(chart);ro.observe(document.querySelector('main'));refresh(true);
+setInterval(()=>{if(!document.hidden)refresh(true)},6e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)});
+}
+</script></body></html>
