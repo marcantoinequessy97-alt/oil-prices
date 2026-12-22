@@ -41,10 +41,16 @@ export function ok(old, p, t, max = .4) {
 }
 export const fred = csv => csv.trim().split('\n').slice(1).map(l => l.split(',')).filter(x => /^\d{4}-/.test(x[0]) && +x[1] > 0).map(x => [x[0], +x[1]]);
 
+// Front futures contract, so that the day's change compares the same contract with itself
+export function contract(k, d = local()) {
+  let [y, m, day] = d.slice(0, 10).split('-').map(Number), add = k === 'brent' ? (day >= 28 ? 3 : 2) : (day >= 20 ? 2 : 1);
+  m += add; if (m > 12) { m -= 12; y++; } return `${k === 'brent' ? 'BZ' : 'CL'}${'FGHJKMNQUVXZ'[m - 1]}${String(y).slice(2)}.NYM`;
+}
 async function market(D) {
   const S = { brent: 'BZ=F', wti: 'CL=F', gaz: 'NG=F', ess: 'RB=F' }; let n = 0, err;
   for (const [k, s] of Object.entries(S)) try {
-    const q = await yahoo(s); if (!ok(D.oil[k], q.p, q.t)) continue;
+    const q = await yahoo(s); if (k === 'brent' || k === 'wti') try { const c = await yahoo(contract(k), 2); console.log(`        ${contract(k)} ${c.p} (${c.d}%), continuous ${q.p}`); if (c.d != null && Math.abs(c.p / q.p - 1) < .1) { const b = q.closes.slice(0, -1); Object.assign(q, { p: c.p, d: c.d, t: c.t, m: q.m == null ? null : round(((1 + q.m / 100) * c.p / q.p - 1) * 100), y: q.y == null ? null : round(((1 + q.y / 100) * c.p / q.p - 1) * 100), closes: [...b, [c.t.slice(0, 10), c.p]] }); } } catch (e) { console.log('        contract unavailable -', e.message); }
+    if (!ok(D.oil[k], q.p, q.t)) continue;
     Object.assign(D.oil[k], { p: round(q.p), d: q.d, m: q.m, y: q.y, t: q.t, u: page(s) }); if (k === 'brent' || k === 'wti') D.year[k] = q.closes.map(x => [x[0], round(x[1])]); n++;
   } catch (e) { err = e; }
   for (const [k, id] of [['brent', 'DCOILBRENTEU'], ['wti', 'DCOILWTICO']]) if (D.oil[k].t.slice(0, 10) < local(new Date(Date.now() - 6 * 864e5)).slice(0, 10)) try { // official but a few days late
@@ -62,7 +68,7 @@ async function stocks(D) {
     try {
       const q = await yahoo(s, 2); if (!ok(o, q.p, q.t)) continue;
       if (o.mc && o.p) o.mc = round(o.mc * q.p / o.p, 1); // approximation: share count held constant
-      Object.assign(o, { p: round(q.p), d: q.d, w: q.w, y: q.y, t: q.t, u: page(s) }); if (o.c !== 'GBX') o.dv = q.div > 0 ? round(q.div / q.p * 100, 1) : null; n++; miss = 0;
+      Object.assign(o, { p: round(q.p), d: q.d, w: q.w, y: q.y, t: q.t, u: page(s) }); if (o.c !== 'GBX') o.dv = q.div > 0 && q.div / q.p < .15 ? round(q.div / q.p * 100, 1) : null; n++; miss = 0;
     } catch (e) { err = e; if (++miss > 4) break; }
     await sleep(250);
   }
@@ -89,15 +95,6 @@ async function gasQC(D) {
   for (const [k, p] of Object.entries(now)) { const b7 = D.gasDays[old]?.[k]; Object.assign(D.pump[k], { p, v: b7 ? round(p - b7, 1) : null, h: 'en 7 jours', t, u }); }
   D.gasDays[t] = now; for (const x of Object.keys(D.gasDays).sort().slice(0, -12)) delete D.gasDays[x];
 }
-const words = h => h.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
-export function aaa(html, names) {
-  const s = words(html), out = {}; for (const [k, n] of Object.entries(names)) { const m = s.match(new RegExp(`(?<![A-Za-z] )(?<![A-Za-z])${n} \\$(\\d\\.\\d{2,4})`)); if (m) out[k] = +m[1]; } return out;
-}
-async function gasUS(D) {
-  const names = {}; for (const [k, o] of Object.entries(D.pump)) if (o.r === 'US') names[k] = D.en[o.n] || o.n;
-  const u = 'https://gasprices.aaa.com/state-gas-price-averages/', html = await text(u), a = aaa(html, names), t = local().slice(0, 10); if (Object.keys(a).length < 40) throw new Error('gasprices.aaa.com: table not recognized');
-  for (const [k, p] of Object.entries(a)) if (ok(D.pump[k], p, t)) Object.assign(D.pump[k], { p: round(p, 4), v: null, t, u });
-}
 async function gasUSavg(D) {
   const a = fred(await text('https://fred.stlouisfed.org/graph/fredgraph.csv?id=GASREGW')), [t, p] = a.at(-1), o = D.pump.usa;
   if (t > o.t) Object.assign(o, { p, v: round((p - a.at(-2)[1]) * 100, 1), h: 'en 7 jours', t, u: 'https://fred.stlouisfed.org/series/GASREGW' });
@@ -105,14 +102,15 @@ async function gasUSavg(D) {
 const dec = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 export function rss(x, o) {
   const tag = (i, n) => dec(i.match(new RegExp(`<${n}(?: [^>]*)?>([\\s\\S]*?)</${n}>`))?.[1] || '');
-  return [...x.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map(([i]) => ({ t: tag(i, 'title'), u: tag(i, 'link'), at: new Date(tag(i, 'pubDate')), s: tag(i, 'description'), o })).filter(n => n.t && /^https:\/\//.test(n.u) && +n.at && +n.at < Date.now() + 36e5);
+  return [...x.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].map(([i]) => ({ t: tag(i, 'title'), u: tag(i, 'link'), at: new Date(tag(i, 'pubDate')), s: tag(i, 'description'), full: tag(i, 'content:encoded'), o })).filter(n => n.t && /^https:\/\//.test(n.u) && +n.at && +n.at < Date.now() + 36e5);
 }
-export const discount = a => { for (const n of [...a].sort((x, y) => y.at - x.at)) if (/western canad(a|ian) select/i.test(n.t)) { const m = n.s.match(/settled at (?:US)?\$(\d+(?:\.\d+)?) a barrel (?:below|under)/i); if (m) return { p: +m[1], t: local(n.at), u: n.u }; } };
+export const discount = a => { for (const n of [...a].sort((x, y) => y.at - x.at)) if (/western canad(a|ian) select/i.test(n.t)) { const m = (n.s + ' ' + n.full).match(/settled at (?:US)?\$(\d+(?:\.\d+)?) a barrel (?:below|under)/i); if (m) return { p: +m[1], t: local(n.at), u: n.u }; } };
 async function news(D) {
-  const F = [['https://boereport.com/feed/', 'BOE Report'], ['https://boereport.com/?s=discount+western+canada+select&feed=rss2', 'BOE'], ['https://oilprice.com/rss/main', 'OilPrice']], got = [], err = [];
-  for (const [u, o] of F) try { got.push([o, rss(await text(u, 2), o)]); } catch (e) { if (o !== 'BOE') err.push(e); }
-  const d = discount(got.filter(x => x[0].startsWith('BOE')).flatMap(x => x[1])); if (d && ok(D.oil.rabais, d.p, d.t, 1)) Object.assign(D.oil.rabais, d);
-  const top = got.filter(x => x[0] !== 'BOE').flatMap(([, a]) => a.sort((x, y) => y.at - x.at).slice(0, 6)).sort((x, y) => y.at - x.at);
+  const F = [['https://energynow.ca/feed/', 'EnergyNow'], ['https://energynow.ca/?s=discount+western+canada+select&feed=rss2', 'EN'], ['https://oilprice.com/rss/main', 'OilPrice']], got = [], err = [];
+  for (const [u, o] of F) try { got.push([o, rss(await text(u, 2), o)]); } catch (e) { if (o !== 'EN') err.push(e); }
+  for (const [o, a] of got) console.log(`        ${o}: ${a.length} items`);
+  const d = discount(got.filter(x => x[0].startsWith('E')).flatMap(x => x[1])); if (d && ok(D.oil.rabais, d.p, d.t, 1)) Object.assign(D.oil.rabais, d);
+  const top = got.filter(x => x[0] !== 'EN').flatMap(([, a]) => a.sort((x, y) => y.at - x.at).slice(0, 6)).sort((x, y) => y.at - x.at);
   if (top.length) D.news = top.map(n => ({ t: n.t.slice(0, 200), s: '', o: n.o, u: n.u, d: local(n.at).slice(0, 10) })); if (err.length) throw err[0];
 }
 export function wcs(D) { // WCS at Hardisty = WTI minus the last reported discount
@@ -121,7 +119,7 @@ export function wcs(D) { // WCS at Hardisty = WTI minus the last reported discou
   D.wcsDays = [...D.wcsDays.filter(x => x[0] !== t), [t, p]].sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-260);
 }
 export async function main() {
-  const D = JSON.parse(await readFile(FILE, 'utf8')), jobs = { 'Oil and currencies': market, Stocks: stocks, 'Quebec gas': gasQC, 'US gas average': gasUSavg, 'US gas by state': gasUS, 'News and WCS discount': news }; let good = 0; D.failed = [];
+  const D = JSON.parse(await readFile(FILE, 'utf8')), jobs = { 'Oil and currencies': market, Stocks: stocks, 'Quebec gas': gasQC, 'US gas average': gasUSavg, 'News and WCS discount': news }; let good = 0; D.failed = [];
   for (const [n, f] of Object.entries(jobs)) try { await f(D); good++; console.log('OK     ', n); } catch (e) { D.failed.push(n); console.log('FAILED ', n, '-', e.message); }
   wcs(D); if (good) D.at = local(); await writeFile(FILE, JSON.stringify(D)); if (!good) process.exitCode = 1;
 }
